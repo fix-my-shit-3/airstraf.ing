@@ -1,6 +1,6 @@
 # airstraf.ing — Firefox readable-code replacement
 
-A Firefox extension that replaces matching JavaScript responses on **https://airstraf.ing/** with readable, conservatively renamed code. You play on the real website. There is no hosted game copy, sitemap or source-map attachment step.
+A Firefox extension that replaces matching JavaScript responses on **https://localhost/** with readable, conservatively renamed code. You play on the real website. There is no hosted game copy, sitemap or source-map attachment step.
 
 ## Install once
 
