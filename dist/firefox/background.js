@@ -7,6 +7,10 @@
   const title = text => browser.browserAction.setTitle({title:'airstraf.ing: '+text});
   let active = new Map(), revision = '', updating = false;
   let lastChecked = null, lastUpdated = null, lastError = '', updateMessage = 'Using bundled files';
+  const profiles = ['original', 'renamed', 'custom'];
+  const saved = globalThis.localStorage?.getItem('profile');
+  let profile = profiles.includes(saved) ? saved : 'renamed';
+  let initializing = true;
   let downloadProgress = null;
   const tabResults = new Map();
   function record(details, result, reason = '') {
@@ -18,7 +22,7 @@
   }
   function status(tabId) {
     const files = [...(tabResults.get(tabId)?.values() || [])];
-    return {version: browser.runtime.getManifest().version, ready: active.size, revision,
+    return {profile, initializing, version: browser.runtime.getManifest().version, ready: active.size, revision,
       updating, lastChecked, lastUpdated, lastError, updateMessage, downloadProgress,
       replaced: files.filter(f => f.result === 'replaced').length,
       skipped: files.filter(f => f.result === 'skipped').length,
@@ -28,15 +32,17 @@
   browser.runtime.onMessage.addListener((message, sender) => {
     if (sender.id !== browser.runtime.id) return;
     if (message?.type === 'status') return Promise.resolve(status(message.tabId));
-    if (message?.type === 'download-latest') return update().then(() => status(message.tabId));
+    if (message?.type === 'download-latest') return update(profile === 'original' ? 'renamed' : profile).then(() => status(message.tabId));
+    if (message?.type === 'select-profile' && profiles.includes(message.profile))
+      return update(message.profile).then(() => status(message.tabId));
   });
   async function fetchChecked(url) {
     const response=await fetch(url,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(30000)});
     if(!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
     return response;
   }
-  async function loadSet(base) {
-    const manifest=await (await fetchChecked(base+'replacements.json')).json();
+  async function loadSet(base, selected) {
+    const manifest=await (await fetchChecked(base+(selected === 'custom' ? 'custom-replacements.json' : 'replacements.json'))).json();
     if(manifest.version!==1 || !Array.isArray(manifest.files) || !manifest.files.length || manifest.files.length>1000)
       throw new Error('Invalid replacement index');
     const next=new Map();
@@ -60,6 +66,7 @@
   }
   browser.webRequest.onBeforeRequest.addListener(details=>{
     if (details.type === 'main_frame') {tabResults.delete(details.tabId); return;}
+    if (profile === 'original') return;
     const entry=active.get(canonical(details.url));
     if(!entry) {record(details, 'skipped', active.size ? 'No replacement for this URL' : 'Replacements still loading'); return;}
     const filter=browser.webRequest.filterResponseData(details.requestId);
@@ -88,14 +95,27 @@
     };
     filter.onerror=()=>{record(details, 'skipped', 'Response filter error: '+filter.error);console.warn('[airstraf replacement] Filter error:',filter.error);};
   },{urls:['https://airstraf.ing/*'],types:['main_frame','script']},['blocking']);
-  async function update(){
+  async function update(selected = profile){
+    if (initializing || updating) return;
+    if (selected === 'original') {
+      profile = selected;
+      globalThis.localStorage?.setItem('profile', profile);
+      active.clear();
+      revision = '';
+      lastError = '';
+      updateMessage = 'Original game files selected. Reload the game.';
+      title('Original game files');
+      return;
+    }
     if(updating)return;updating=true;
     lastChecked = new Date().toISOString(); lastError = ''; updateMessage = 'Checking GitHub…'; downloadProgress = null;
     try{
       const commit=await (await fetchChecked(`https://api.github.com/repos/${repo}/commits/main`)).json();
       if(!/^[a-f0-9]{40}$/.test(commit.sha))throw new Error('Invalid commit');
-      if(commit.sha===revision){updateMessage = 'Already up to date';return;}
-      await loadSet(`https://raw.githubusercontent.com/${repo}/${commit.sha}/dist/firefox/`);
+      if(commit.sha===revision && profile===selected){updateMessage = 'Already up to date';return;}
+      await loadSet(`https://raw.githubusercontent.com/${repo}/${commit.sha}/dist/firefox/`, selected);
+      profile = selected;
+      globalThis.localStorage?.setItem('profile', profile);
       revision=commit.sha;
       lastUpdated = new Date().toISOString(); updateMessage = 'Latest files downloaded. Reload the game.';
       console.info('[airstraf replacement] Updated to',revision);
@@ -103,7 +123,8 @@
     finally{updating=false;}
   }
   browser.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='github-update')void update();});
-  try{await loadSet(browser.runtime.getURL(''));}catch(error){console.warn(error);}
+  try{if (profile !== 'original') await loadSet(browser.runtime.getURL(''), profile);}catch(error){console.warn(error);}
   browser.alarms.create('github-update',{periodInMinutes:15});
+  initializing = false;
   await update();
 })();
