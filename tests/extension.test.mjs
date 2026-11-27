@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import vm from 'node:vm';
 import fs from 'node:fs';
 import {instrumentRender} from '../tools/instrument_render.mjs';
+import {suppressUntrustedInputReports} from '../tools/suppress_untrusted_input.mjs';
 import {webcrypto,createHash} from 'node:crypto';
 const script=fs.readFileSync('extension/background.js','utf8');
 const sha=b=>createHash('sha256').update(b).digest('hex');
@@ -102,7 +103,7 @@ test('switches profiles at the same commit and passes original scripts through',
  assert.equal((await env.select('renamed')).profile, 'renamed');
  assert.equal((await env.intercept(original)).toString(), 'let updatedValue=1;');
 });
-test('custom package adds only the input counter to the renamed game module', () => {
+test('custom package changes only the input counter and selected report loop', () => {
  const index = name => JSON.parse(fs.readFileSync('dist/firefox/' + name)).files;
  const renamed = index('replacements.json');
  const custom = index('custom-replacements.json');
@@ -112,10 +113,39 @@ test('custom package adds only the input counter to the renamed game module', ()
  custom.forEach((entry, i) => {
   if (entry.replacementPath === renamed[i].replacementPath) return;
   differences++;
-  assert.equal(entry.url, 'https://airstraf.ing/assets/c-DRieNrHJ.js');
   const bytes = fs.readFileSync('dist/firefox/' + entry.replacementPath);
   assert.equal(sha(bytes), entry.replacementSha256);
-  assert.deepEqual(bytes, Buffer.concat([fs.readFileSync('dist/firefox/' + renamed[i].replacementPath), patch]));
+  const standard = fs.readFileSync('dist/firefox/' + renamed[i].replacementPath);
+  if (entry.url === 'https://airstraf.ing/assets/c-DRieNrHJ.js') {
+   assert.deepEqual(bytes, Buffer.concat([standard, patch]));
+  } else {
+   assert.equal(entry.url, 'https://airstraf.ing/assets/c-Cw4QBOSY.js');
+   assert.match(standard.toString(), /untrusted-input/);
+   assert.doesNotMatch(bytes.toString(), /untrusted-input/);
+   assert.deepEqual(bytes, Buffer.from(suppressUntrustedInputReports(standard.toString())));
+  }
  });
- assert.equal(differences, 1);
+ assert.equal(differences, 2);
+});
+
+test('custom report patch preserves counter consumption and unrelated reports', () => {
+ const fixture = `class Reporter {
+  constructor() { this.reads = 0; this.reports = []; }
+  counts() { this.reads++; return [['keydown', 3]]; }
+  add(report) { this.reports.push(report.detail.reasons); }
+  async collect() {
+   for (const [type, count] of this.counts()) {
+    const fingerprint = await Promise.resolve(type);
+    this.add({kind: 'client_hook', fingerprint, detail: {reasons: 'untrusted-input'}});
+   }
+   this.add({kind: 'client_hook', detail: {reasons: 'other'}});
+  }
+ }`;
+ const patched = suppressUntrustedInputReports(fixture);
+ const reporter = vm.runInNewContext(patched + ';new Reporter()');
+ return reporter.collect().then(() => {
+  assert.equal(reporter.reads, 1);
+  assert.deepEqual(Array.from(reporter.reports), ['other']);
+  assert.throws(() => suppressUntrustedInputReports('const unrelated = true;'), /exactly one/);
+ });
 });

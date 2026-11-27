@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import {instrumentRender} from './instrument_render.mjs';
+import {suppressUntrustedInputReports} from './suppress_untrusted_input.mjs';
 const out = 'dist/firefox';
 fs.mkdirSync(`${out}/files`, {recursive:true});
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -9,6 +10,7 @@ const files = JSON.parse(fs.readFileSync('dist/report.json')).files.filter(f => 
 const entries = [];
 const customEntries = [];
 const patchTarget = 'airstraf.ing/assets/c-DRieNrHJ.js';
+const reportTarget = 'airstraf.ing/assets/c-Cw4QBOSY.js';
 for (const file of files) {
   if (!file.file.startsWith('airstraf.ing/')) continue;
   const source = fs.readFileSync(path.join('source', file.file));
@@ -23,9 +25,10 @@ for (const file of files) {
   entries.push({url:'https://' + file.file, bytes:source.length, sha256:digest(source),
     replacementPath, replacementSha256});
   const entry = entries[entries.length - 1];
-  if (file.file === patchTarget) {
-    const patch = fs.readFileSync('extension/patches/input-counts.js');
-    const patched = Buffer.concat([replacement, patch]);
+  if (file.file === patchTarget || file.file === reportTarget) {
+    const patched = file.file === patchTarget
+      ? Buffer.concat([replacement, fs.readFileSync('extension/patches/input-counts.js')])
+      : Buffer.from(suppressUntrustedInputReports(replacement.toString('utf8')));
     const checksum = digest(patched);
     const customPath = `files/${checksum}.js`;
     fs.writeFileSync(`${out}/${customPath}`, patched);
@@ -35,6 +38,7 @@ for (const file of files) {
   }
 }
 if (!files.some(file => file.file === patchTarget)) throw Error('Missing custom patch target');
+if (!files.some(file => file.file === reportTarget)) throw Error('Missing custom report patch target');
 fs.writeFileSync(`${out}/custom-replacements.json`, JSON.stringify({version:1,files:customEntries},null,2)+'\n');
 fs.writeFileSync(`${out}/manifest.json`,JSON.stringify({manifest_version:2,
   name:'airstraf.ing readable replacement',version:'1.2.0',

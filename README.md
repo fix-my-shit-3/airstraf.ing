@@ -14,7 +14,7 @@ Firefox removes temporary add-ons when it restarts; load the same manifest again
 
 ## Replacement modes
 
-Use **Use original** for the site's own scripts, **Download renamed** for the readable build, or **Download custom patch** for the readable build plus the input-event counter. Select **Reload game without cache** after switching. The selected mode persists across browser sessions while the extension remains installed.
+Use **Use original** for the site's own scripts, **Download renamed** for the readable build, or **Download custom patch** for the readable build plus the input-event counter and suppression of the `untrusted-input` report category. Input rejection and other reports are unchanged; use this profile only for authorized testing. Select **Reload game without cache** after switching. The selected mode persists across browser sessions while the extension remains installed.
 
 In custom mode, run `console.table(window.__AIRSTRAF_INPUT_COUNTS__)` after the game loads. Counts show keyboard and mouse movement events observed at the window. They do not indicate whether the movement controller handled an event.
 
