@@ -7,6 +7,8 @@ fs.mkdirSync(`${out}/files`, {recursive:true});
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const files = JSON.parse(fs.readFileSync('dist/report.json')).files.filter(f => f.status === 'mapped');
 const entries = [];
+const customEntries = [];
+const patchTarget = 'airstraf.ing/assets/c-DRieNrHJ.js';
 for (const file of files) {
   if (!file.file.startsWith('airstraf.ing/')) continue;
   const source = fs.readFileSync(path.join('source', file.file));
@@ -20,9 +22,22 @@ for (const file of files) {
   fs.writeFileSync(`${out}/${replacementPath}`,replacement);
   entries.push({url:'https://' + file.file, bytes:source.length, sha256:digest(source),
     replacementPath, replacementSha256});
+  const entry = entries[entries.length - 1];
+  if (file.file === patchTarget) {
+    const patch = fs.readFileSync('extension/patches/input-counts.js');
+    const patched = Buffer.concat([replacement, patch]);
+    const checksum = digest(patched);
+    const customPath = `files/${checksum}.js`;
+    fs.writeFileSync(`${out}/${customPath}`, patched);
+    customEntries.push({...entry, replacementPath:customPath, replacementSha256:checksum});
+  } else {
+    customEntries.push(entry);
+  }
 }
+if (!files.some(file => file.file === patchTarget)) throw Error('Missing custom patch target');
+fs.writeFileSync(`${out}/custom-replacements.json`, JSON.stringify({version:1,files:customEntries},null,2)+'\n');
 fs.writeFileSync(`${out}/manifest.json`,JSON.stringify({manifest_version:2,
-  name:'airstraf.ing readable replacement',version:'1.1.0',
+  name:'airstraf.ing readable replacement',version:'1.2.0',
   description:'Replace matching live scripts with readable code; update replacement files from GitHub.',
   browser_specific_settings:{gecko:{id:'airstraf-replacement@local.invalid',strict_min_version:'102.0'}},
   permissions:['webRequest','webRequestBlocking','alarms','https://airstraf.ing/*',

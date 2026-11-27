@@ -12,9 +12,15 @@ A Firefox extension that replaces matching JavaScript responses on **https://air
 
 Firefox removes temporary add-ons when it restarts; load the same manifest again. Permanent installation in normal Firefox requires Mozilla signing. This repository does not claim to provide a signed add-on.
 
+## Replacement modes
+
+Use **Use original** for the site's own scripts, **Download renamed** for the readable build, or **Download custom patch** for the readable build plus the input-event counter. Select **Reload game without cache** after switching. The selected mode persists across browser sessions while the extension remains installed.
+
+In custom mode, run `console.table(window.__AIRSTRAF_INPUT_COUNTS__)` after the game loads. Counts show keyboard and mouse movement events observed at the window. They do not indicate whether the movement controller handled an event.
+
 ## Automatic GitHub updates
 
-At startup, every 15 minutes, and when you click **Download latest** in its toolbar menu, the extension checks `fix-my-shit-3/airstraf.ing` on GitHub. It resolves the latest main commit and downloads its replacement index and changed JavaScript files from that exact commit. Every file is checksum-verified before the new set becomes active. Failed updates keep the current set; the bundled files work when GitHub is unavailable. Reload the game to use newly downloaded files.
+At startup, every 15 minutes, and when you click **Download renamed** in its toolbar menu, the extension checks `fix-my-shit-3/airstraf.ing` on GitHub. It resolves the latest main commit and downloads its replacement index and changed JavaScript files from that exact commit. Every file is checksum-verified before the new set becomes active. Failed updates keep the current set; the bundled files work when GitHub is unavailable. Reload the game to use newly downloaded files.
 
 This updates the **replacement JavaScript**, not the extension's own background code. For changes to the add-on itself, download the newest artifact and reload the add-on. Only install this if you trust this repository: its future replacement code will execute on airstraf.ing.
 
@@ -44,7 +50,7 @@ Tests check replacement/fallback/update behavior, original and replacement hashe
 
 ## Toolbar menu and console check (v1.1.0)
 
-Click the extension icon to see available replacement files, replaced/skipped URLs for the current tab, skip reasons, the loaded GitHub commit, last check/download times, download progress and update errors. **Download latest** checks GitHub and downloads updated replacement code. **Reload game without cache** applies the active set to a fresh game load (this interrupts the current game). Counts reset when that tab navigates.
+Click the extension icon to see available replacement files, replaced/skipped URLs for the current tab, skip reasons, the loaded GitHub commit, last check/download times, download progress and update errors. **Download renamed** checks GitHub and downloads updated replacement code. **Reload game without cache** applies the active set to a fresh game load (this interrupts the current game). Counts reset when that tab navigates.
 
 For the new menu, download the newest Actions artifact, extract it, remove the old temporary add-on and load the new `manifest.json`. Automatic replacement updates cannot upgrade the add-on's own menu/background code.
 
@@ -58,7 +64,7 @@ Rows contain the file, readable-code SHA-256 and execution time. These markers r
 
 ## Rendering diagnostics
 
-The replacement files now include a readable render hook. After **Download latest → Reload game without cache**, inspect it with:
+The replacement files now include a readable render hook. After **Download renamed → Reload game without cache**, inspect it with:
 
 ```js
 globalThis.__AIRSTRAF_RENDER__?.getState()

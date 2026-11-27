@@ -28,7 +28,10 @@ async function setup(remoteFailure=false){
  webRequest:{onBeforeRequest:{addListener:fn=>callback=fn},filterResponseData:()=>filter={
  write:bytes=>output.push(Buffer.from(bytes)),close:()=>finish()}}}};
  await vm.runInNewContext(script,context);await new Promise(setImmediate);
- return {requests,async update(){remoteEnabled=true;return message({type:'download-latest',tabId:7},{id:'test'});},
+ return {requests,async select(profile){
+  remoteEnabled=true;
+  return message({type:'select-profile',profile,tabId:7},{id:'test'});
+ },async update(){remoteEnabled=true;return message({type:'download-latest',tabId:7},{id:'test'});},
  status:(tabId=7)=>message({type:'status',tabId},{id:'test'}),
  navigate:()=>callback({url:'https://airstraf.ing/',type:'main_frame',tabId:7}),
  external:()=>message({type:'download-latest'},{id:'other'}),
@@ -87,4 +90,32 @@ test('packaged code preserves readable bytes and exposes execution proof only wh
  const addon=JSON.parse(fs.readFileSync('dist/firefox/manifest.json'));
  assert.equal(addon.browser_action.default_popup,'popup.html');
  for(const name of ['popup.html','popup.css','popup.js'])assert.ok(fs.existsSync('dist/firefox/'+name));
+});
+
+test('switches profiles at the same commit and passes original scripts through', async () => {
+ const env = await setup();
+ assert.equal((await env.update()).profile, 'renamed');
+ assert.equal((await env.select('custom')).profile, 'custom');
+ assert.ok(env.requests.some(url => url.endsWith('/custom-replacements.json')));
+ assert.equal((await env.select('original')).profile, 'original');
+ assert.equal(await env.intercept(original), null);
+ assert.equal((await env.select('renamed')).profile, 'renamed');
+ assert.equal((await env.intercept(original)).toString(), 'let updatedValue=1;');
+});
+test('custom package adds only the input counter to the renamed game module', () => {
+ const index = name => JSON.parse(fs.readFileSync('dist/firefox/' + name)).files;
+ const renamed = index('replacements.json');
+ const custom = index('custom-replacements.json');
+ assert.equal(custom.length, renamed.length);
+ const patch = fs.readFileSync('extension/patches/input-counts.js');
+ let differences = 0;
+ custom.forEach((entry, i) => {
+  if (entry.replacementPath === renamed[i].replacementPath) return;
+  differences++;
+  assert.equal(entry.url, 'https://airstraf.ing/assets/c-DRieNrHJ.js');
+  const bytes = fs.readFileSync('dist/firefox/' + entry.replacementPath);
+  assert.equal(sha(bytes), entry.replacementSha256);
+  assert.deepEqual(bytes, Buffer.concat([fs.readFileSync('dist/firefox/' + renamed[i].replacementPath), patch]));
+ });
+ assert.equal(differences, 1);
 });
